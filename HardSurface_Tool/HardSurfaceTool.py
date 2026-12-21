@@ -127,6 +127,10 @@ if not cmds.optionVar(ex='averageLine_step'):
 	cmds.optionVar(iv=['averageLine_step', 1])
 if not cmds.optionVar(ex='connect_div'):
 	cmds.optionVar(iv=['connect_div', 1])
+if not cmds.optionVar(ex='circle_regular'):
+	cmds.optionVar(iv=['circle_regular', 0])
+if not cmds.optionVar(ex='circle_planar'):
+	cmds.optionVar(iv=['circle_planar', 1])
 if not cmds.optionVar(ex='circle_clear_btn'):
 	cmds.optionVar(iv=['circle_clear_btn', False])
 if not cmds.optionVar(ex='mirror_uv'):
@@ -363,8 +367,17 @@ def create_model_tab(model_layout):
 	cmds.button(l = 'Get Priority', c= make_tracked_callback(ModelTool.get_circle_priority_vertices, 'Circle Get Priority', 5.0, 1))
 	cmds.setParent('..')
 
+	cmds.rowColumnLayout(nc=2, cw=[(1, 120), (2, 120)], cs=[(2,5)])
+	cmds.checkBox('circle_regular_cb', l='Regular', v=cmds.optionVar(q='circle_regular'), cc=ModelTool.update_circle_option_ui,
+		ann='ON: evenly spaced regular polygon / arc (always flat). OFF: keep each vertex, only push it onto the circle.')
+	cmds.checkBox('circle_planar_cb', l='Planar', v=cmds.optionVar(q='circle_planar'), en=not cmds.optionVar(q='circle_regular'), cc=ModelTool.update_circle_option_ui,
+		ann='Flatten vertices onto their average plane first. Only used when Regular is OFF. Right-click Alignment = planarize only.')
+	cmds.setParent('..')
+
 	cmds.rowColumnLayout(nc = 2, cw = [(1, 190), (2,100)], adj = 2, cs = [(2,5), (3,5)])
 	cmds.button(l = 'Alignment', bgc = (0.2, 0.8, 0.5), h=50, c=make_tracked_callback(ModelTool.align_circle_vertices, 'Circle Alignment', 5.0))
+	cmds.popupMenu(b=3)
+	cmds.menuItem(l='Planarization only', c=make_tracked_callback(ModelTool.planarize_vertices, 'Circle Planarization', 5.0))
 	cmds.columnLayout(columnAttach=('both', 0), rs=5, adj=True)
 	cmds.button(l = 'Contiguous', c=make_tracked_callback(ModelTool.select_contiguous_edges, 'Select Contiguous Edges', 5.0))
 	cmds.button(l = 'Ring', c=make_tracked_callback(ModelTool.select_edge_ring, 'Select Edge Ring', 5.0))

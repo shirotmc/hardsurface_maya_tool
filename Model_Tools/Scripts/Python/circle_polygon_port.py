@@ -139,6 +139,21 @@ def _project_point_to_plane(origin, normal, point):
 	return (x, y, z)
 
 
+def _manipulator_position():
+	# Center of the active Move/Rotate/Scale manipulator in cm (None when another tool is active)
+	scale = {'mm': 0.1, 'cm': 1.0, 'm': 100.0, 'in': 2.54, 'ft': 30.48, 'yd': 91.44}.get(cmds.currentUnit(q=True, linear=True), 1.0)
+	tool = cmds.currentCtx()
+	if tool == 'moveSuperContext':
+		position = cmds.manipMoveContext('Move', q=True, p=True)
+	elif tool == 'RotateSuperContext':
+		position = cmds.manipRotateContext('Rotate', q=True, p=True)
+	elif tool == 'scaleSuperContext':
+		position = cmds.manipScaleContext('Scale', q=True, p=True)
+	else:
+		return None
+	return (position[0] / scale, position[1] / scale, position[2] / scale)
+
+
 def _component_index(component):
 	match = re.search(r'\[(\d+)\]', component)
 	if not match:
@@ -240,7 +255,7 @@ def ordered_vertices_from_edges(edges):
 	return ordered_vertices
 
 
-def _alignment_circle(vertex_list, distance_input, move_mode, priority_vertices):
+def _alignment_circle(vertex_list, distance_input, move_mode, priority_vertices, regular=True, planar=False, circle=True):
 	vertex_positions = [tuple(cmds.pointPosition(vertex, world=True)) for vertex in vertex_list]
 	center_position = _vector_min_max_average(vertex_positions)
 	vectors = []
@@ -260,7 +275,7 @@ def _alignment_circle(vertex_list, distance_input, move_mode, priority_vertices)
 	if move_mode == 1:
 		return distance
 
-	if move_mode == 0:
+	if move_mode == 0 and regular:
 		axis = (0.0, 1.0, 0.0)
 		priority_vertices = set(cmds.ls(priority_vertices or [], flatten=True, long=True) or [])
 		fix_vertex_number = 0
@@ -316,17 +331,23 @@ def _alignment_circle(vertex_list, distance_input, move_mode, priority_vertices)
 			move_position = _add(move_positions[index], center_position)
 			cmds.move(move_position[0], move_position[1], move_position[2], vertex, absolute=True, worldSpace=True)
 
-	if move_mode == 4:
-		for index, vertex in enumerate(vertex_list):
-			plane_position = _project_point_to_plane(center_position, center_normal, vertex_positions[index])
-			point_normal = _unit(_sub(plane_position, center_position), (0.0, 1.0, 0.0))
-			move_position = _add(_mul(point_normal, distance), center_position)
+	if move_mode in (0, 3) and not regular:
+		manipulator = _manipulator_position()
+		if manipulator is not None:
+			center_position = manipulator
+		for vertex in vertex_list:
+			move_position = tuple(cmds.pointPosition(vertex, world=True))
+			if planar:
+				move_position = _project_point_to_plane(center_position, center_normal, move_position)
+			if circle:
+				point_normal = _unit(_sub(move_position, center_position), (0.0, 1.0, 0.0))
+				move_position = _add(_mul(point_normal, distance), center_position)
 			cmds.move(move_position[0], move_position[1], move_position[2], vertex, absolute=True, worldSpace=True)
 
 	return distance
 
 
-def _alignment_semicircle(vertex_list, input_angle, move_mode):
+def _alignment_semicircle(vertex_list, input_angle, move_mode, regular=True, planar=False, circle=True):
 	if len(vertex_list) <= 2:
 		return 0.0
 
@@ -351,11 +372,27 @@ def _alignment_semicircle(vertex_list, input_angle, move_mode):
 		angle_average = angle_total / float(len(vertex_positions) - 2)
 		input_angle = 360.0 - (math.degrees(angle_average) * 2.0)
 
-	distance = (_distance(first_position, last_position) / 2.0) / math.sin(math.radians((360.0 - input_angle) / 2.0))
+	sin_half = math.sin(math.radians((360.0 - input_angle) / 2.0))
+	distance = (_distance(first_position, last_position) / 2.0) / sin_half if abs(sin_half) > 1e-8 else 0.0
 	if move_mode == 1:
 		return distance
 	if move_mode == 2:
 		return input_angle
+
+	if not regular or move_mode == 3:
+		cross_normal = _cross(target_vector, center_normal)
+		vertical_normal = _cross(target_vector, cross_normal)
+		if _length(vertical_normal) <= 1e-8:
+			return distance
+		circle_center = _add(_mul(_unit(cross_normal), -distance * math.cos(math.radians(input_angle / 2.0))), _mul(_add(first_position, last_position), 0.5))
+		for index, vertex in enumerate(vertex_list):
+			move_position = vertex_positions[index]
+			if planar:
+				move_position = _project_point_to_plane(first_position, vertical_normal, move_position)
+			if circle:
+				move_position = _add(_mul(_unit(_sub(move_position, circle_center)), distance), circle_center)
+			cmds.move(move_position[0], move_position[1], move_position[2], vertex, absolute=True, worldSpace=True)
+		return distance
 
 	base_positions = []
 	rotation_degrees = input_angle / float(len(vertex_list) - 1)
@@ -386,7 +423,16 @@ def _alignment_semicircle(vertex_list, input_angle, move_mode):
 	return distance
 
 
-def circle_vertices(move_mode, use_average_distance, use_average_angle, average_distance, average_angle, priority_vertices=None):
+def circle_vertices(move_mode, use_average_distance, use_average_angle, average_distance, average_angle, priority_vertices=None, regular=True, planar=False):
+	# move_mode: 0 = align, 1 = get diameter, 2 = get angle, 3 = planarize only
+	# regular: evenly spaced regular polygon / arc (ignores planar). Off: each vertex is only pushed onto the circle.
+	# planar: (regular off) also flatten vertices onto the average plane.
+	circle = True
+	if move_mode == 3:
+		regular, planar, circle = False, True, False
+		use_average_distance = use_average_angle = True
+	elif move_mode in (1, 2):
+		regular, planar = False, False
 	distance = 0.0 if use_average_distance else average_distance
 	angle = 0.0 if use_average_angle else average_angle
 	distance /= 2.0
@@ -395,6 +441,10 @@ def circle_vertices(move_mode, use_average_distance, use_average_angle, average_
 	edges = cmds.filterExpand(selection, selectionMask=32, expand=True) or []
 	sorted_vertices = ordered_vertices_from_edges(edges) if edges else []
 	faces = cmds.filterExpand(selection, selectionMask=34, expand=True) or []
+	if not edges and not faces:
+		vertices = cmds.filterExpand(selection, selectionMask=31, expand=True) or []
+		if vertices and not regular:
+			sorted_vertices = list(vertices) + ['--Loop']
 
 	if faces:
 		border_edges = []
@@ -424,13 +474,13 @@ def circle_vertices(move_mode, use_average_distance, use_average_angle, average_
 	for vertex in sorted_vertices:
 		if vertex == '--Loop':
 			if vertex_group:
-				distance_total += _alignment_circle(vertex_group, distance, move_mode, priority_vertices)
+				distance_total += _alignment_circle(vertex_group, distance, move_mode, priority_vertices, regular, planar, circle)
 				distance_count += 1
 			vertex_group = []
 			continue
 		if vertex == '--':
 			if vertex_group:
-				angle_total += _alignment_semicircle(vertex_group, angle, move_mode)
+				angle_total += _alignment_semicircle(vertex_group, angle, move_mode, regular, planar, circle)
 				angle_count += 1
 			vertex_group = []
 			continue

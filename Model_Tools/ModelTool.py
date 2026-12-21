@@ -2909,9 +2909,23 @@ def _circle_input_values():
 	return use_average_distance, use_average_angle, diameter_value, angle_value
 
 
+def update_circle_option_ui(*args):
+	# Planar only matters when Regular is off (a regular polygon is always flat)
+	regular = cmds.checkBox('circle_regular_cb', q=True, v=True)
+	cmds.checkBox('circle_planar_cb', e=True, en=not regular)
+	cmds.optionVar(iv=['circle_regular', int(regular)])
+	cmds.optionVar(iv=['circle_planar', int(cmds.checkBox('circle_planar_cb', q=True, v=True))])
+
+
 def align_circle_vertices(*args):
 	use_average_distance, use_average_angle, diameter_value, angle_value = _circle_input_values()
-	circle_polygon_port.circle_vertices(0, use_average_distance, use_average_angle, diameter_value, angle_value, priority_vertex_components)
+	regular = cmds.checkBox('circle_regular_cb', q=True, v=True) if cmds.checkBox('circle_regular_cb', ex=True) else False
+	planar = cmds.checkBox('circle_planar_cb', q=True, v=True) if cmds.checkBox('circle_planar_cb', ex=True) else False
+	circle_polygon_port.circle_vertices(0, use_average_distance, use_average_angle, diameter_value, angle_value, priority_vertex_components, regular, planar)
+
+
+def planarize_vertices(*args):
+	circle_polygon_port.circle_vertices(3, True, True, 0.0, 0.0, priority_vertex_components)
 
 
 def get_circle_diameter_input(*args):
@@ -3225,7 +3239,7 @@ def set_edge_length_ascending_descending(*args):
 			for i in range(0, len(edge_loop_list)):
 				cmds.select(edge_loop_list[i])
 				new_diameter = small_loop_diameter + i * diameter_value / (len(edge_loop_list)-1)
-				circle_polygon_port.circle_vertices(0, False, True, new_diameter, 0.0, priority_vertex_components)
+				circle_polygon_port.circle_vertices(0, False, True, new_diameter, 0.0, priority_vertex_components, True, False)
 
 		# Clear
 		if len(error_edges) >= 1:

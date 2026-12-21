@@ -65,6 +65,8 @@ Hầu hết check chọn luôn các đối tượng lỗi trong scene để bạ
 
 ### Model
 - **Circle:** căn đỉnh thành hình tròn (Diameter/Angle tuỳ chọn, Get Priority, Contiguous, Ring).
+  - **Regular** (mặc định tắt): bật thì các đỉnh được xếp đều thành đa giác/cung đều (luôn phẳng, dùng Get Priority để chọn đỉnh giữ nguyên). Tắt thì mỗi đỉnh chỉ bị đẩy vào đường tròn, giữ nguyên vị trí tương đối.
+  - **Planar:** chỉ dùng khi Regular tắt, ép các đỉnh về mặt phẳng trung bình trước khi đẩy vào đường tròn. Chuột phải nút Alignment, chọn **Planarization only** để chỉ làm phẳng. Với Move/Rotate/Scale tool đang bật, tâm tròn lấy theo vị trí manipulator; chọn đỉnh rời cũng dùng được khi Regular tắt.
 - **Select:** Dot Loop / Dot Ring, chọn theo góc co-planar, Select Similar Object, Selection Set.
 - **Modify Object:** Combine, Detach, Clone, Detach By Mat, Center/Reset/Set/Object Pivot.
 - **Scene:** Unhide All, Freeze Transforms, Y/Z, FCC (Force Clean Combine), History, Silhouette.
